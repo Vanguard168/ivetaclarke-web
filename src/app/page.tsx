@@ -2053,6 +2053,32 @@ function WorkshopScreeningModal({ user, profile, workshopVariantId, workshopVari
 }
 
 // ── Main App ──────────────────────────────────────────────────────────────────
+/**
+ * Záložní obrázek, když video ještě nemá veřejný náhled (neveřejná premiéra).
+ * Stejná fotka jako v sekci „Jak mohu pomoci".
+ */
+const PREMIERE_FALLBACK_IMAGE = "/iveta-supervize.jpg";
+
+/**
+ * Náhled videa z YouTube. U neveřejného videa YouTube nevrací chybu, ale šedý
+ * zástupný obrázek 120×90 – proto se nespoléháme na onError a koukáme na rozměr.
+ * Pořadí: maxresdefault → hqdefault → fotka Ivety.
+ */
+function handleThumb(img: HTMLImageElement, videoId: string) {
+  if (img.dataset.fallbackDone === "1") return;
+
+  const isPlaceholder = img.naturalWidth > 0 && img.naturalWidth <= 120;
+  if (!isPlaceholder && img.naturalWidth > 0) return;
+
+  if (img.dataset.triedHq !== "1") {
+    img.dataset.triedHq = "1";
+    img.src = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+    return;
+  }
+  img.dataset.fallbackDone = "1";
+  img.src = PREMIERE_FALLBACK_IMAGE;
+}
+
 export default function App() {
   const scrollY = useScrollY();
   const width = useWindowWidth();
@@ -3272,14 +3298,38 @@ export default function App() {
                 {activeZam2Pending ? (
                   <div style={{
                     position: "absolute", top: 0, left: 0, width: "100%", height: "100%",
-                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                    textAlign: "center", gap: 10, padding: 20,
                     background: "linear-gradient(135deg, rgba(201,168,76,0.14), rgba(255,255,255,0.04))",
-                    border: "1px solid rgba(201,168,76,0.3)", borderRadius: 12,
+                    border: "1px solid rgba(201,168,76,0.3)", borderRadius: 12, overflow: "hidden",
                   }}>
-                    <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS", letterSpacing: "0.18em" }}>NOVÝ DÍL</div>
-                    <div style={{ fontSize: isMobile ? 20 : 26, color: C.white }}>{premiereLabel(activeZam2)}</div>
-                    <div style={{ fontSize: 14, color: "rgba(255,255,255,0.6)" }}>{activeZam2.title}</div>
+                    {/* Náhled z YouTube. U neveřejného videa neexistuje – onError ho skryje
+                        a zůstane samotná dlaždice s informací o premiéře. */}
+                    <img
+                      src={`https://img.youtube.com/vi/${activeZam2.id}/maxresdefault.jpg`}
+                      alt=""
+                      aria-hidden="true"
+                      // ref kvůli obrázku z cache: ten je hotový dřív, než React
+                      // stihne připojit onLoad, takže by se kontrola jinak nespustila
+                      ref={el => { if (el?.complete) handleThumb(el, activeZam2.id); }}
+                      onError={e => handleThumb(e.currentTarget, activeZam2.id)}
+                      onLoad={e => handleThumb(e.currentTarget, activeZam2.id)}
+                      style={{
+                        position: "absolute", top: 0, left: 0, width: "100%", height: "100%",
+                        objectFit: "cover", filter: "brightness(0.38) saturate(0.85)",
+                      }}
+                    />
+                    <div style={{
+                      position: "absolute", top: 0, left: 0, width: "100%", height: "100%",
+                      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                      textAlign: "center", gap: 10, padding: 20,
+                      background: "radial-gradient(ellipse at center, rgba(18,15,30,0.45), rgba(18,15,30,0.8))",
+                    }}>
+                      <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS", letterSpacing: "0.18em" }}>NOVÝ DÍL</div>
+                      <div style={{ fontSize: isMobile ? 20 : 26, color: C.white }}>{premiereLabel(activeZam2)}</div>
+                      <div style={{ fontSize: 14, color: "rgba(255,255,255,0.6)" }}>{activeZam2.title}</div>
+                      <div style={{ fontSize: 12, color: "rgba(255,255,255,0.45)", fontFamily: "Trebuchet MS", marginTop: 4 }}>
+                        Video se tu odemkne samo v čase premiéry.
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   <iframe

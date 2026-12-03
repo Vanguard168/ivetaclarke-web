@@ -1521,7 +1521,11 @@ function EpisodesPanel({ jwt }: { jwt: string }) {
 
   const handleAdd = async () => {
     setSaving(true); setMsg(null);
-    const d = await call("POST", form);
+    // Pole datetime-local dává čas bez zóny ("2026-12-03T16:00"). Kdyby šel do
+    // databáze takhle, přečetla by si ho jako UTC a premiéra by se posunula.
+    // new Date() ho vyloží v časové zóně prohlížeče, toISOString() pak dá správné UTC.
+    const publishedAt = form.publishedAt ? new Date(form.publishedAt).toISOString() : "";
+    const d = await call("POST", { ...form, publishedAt });
     setSaving(false);
     if (d.ok) {
       setMsg({ ok: true, text: "Epizoda přidaná. Na webu je hned vidět." });
