@@ -3314,7 +3314,8 @@ export default function App() {
                       onLoad={e => handleThumb(e.currentTarget, activeZam2.id)}
                       style={{
                         position: "absolute", top: 0, left: 0, width: "100%", height: "100%",
-                        objectFit: "cover", filter: "brightness(0.38) saturate(0.85)",
+                        objectFit: "cover", objectPosition: "center top",
+                        filter: "brightness(0.38) saturate(0.85)",
                       }}
                     />
                     <div style={{
@@ -3326,9 +3327,6 @@ export default function App() {
                       <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS", letterSpacing: "0.18em" }}>NOVÝ DÍL</div>
                       <div style={{ fontSize: isMobile ? 20 : 26, color: C.white }}>{premiereLabel(activeZam2)}</div>
                       <div style={{ fontSize: 14, color: "rgba(255,255,255,0.6)" }}>{activeZam2.title}</div>
-                      <div style={{ fontSize: 12, color: "rgba(255,255,255,0.45)", fontFamily: "Trebuchet MS", marginTop: 4 }}>
-                        Video se tu odemkne samo v čase premiéry.
-                      </div>
                     </div>
                   </div>
                 ) : (
