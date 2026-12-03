@@ -10,12 +10,14 @@ import { createServerClient } from "./supabase-server";
 export type EmailKind =
   | "consultation"   // potvrzení konzultace zákazníkovi (Calendly)
   | "payment_link"   // platební odkaz zákazníkovi
-  | "admin_notify";  // upozornění adminům
+  | "admin_notify"   // upozornění adminům
+  | "newsletter";    // hromadný e-mail registrovaným
 
 const KIND_LABELS: Record<EmailKind, string> = {
   consultation: "Potvrzení konzultace (Calendly)",
   payment_link: "Platební odkaz",
   admin_notify: "Upozornění adminům",
+  newsletter: "Newsletter",
 };
 
 export function emailKindLabel(kind: string): string {

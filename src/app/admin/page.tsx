@@ -656,7 +656,7 @@ export default function AdminPage() {
     if (!raw) return [];
     try { return JSON.parse(raw); } catch { return raw ? [{ text: raw, created_at: "" }] : []; }
   };
-  const [section, setSection] = useState<"requests" | "episodes" | "users" | "emails" | "messages">("requests");
+  const [section, setSection] = useState<"requests" | "episodes" | "newsletter" | "users" | "emails" | "messages">("requests");
   const [users, setUsers] = useState<AppUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [messages, setMessages] = useState<{ id: string; name: string; email: string; message: string; created_at: string; read: boolean }[]>([]);
@@ -927,15 +927,15 @@ export default function AdminPage() {
           <a href="/" style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", textDecoration: "none" }}>← Web</a>
           <div style={{ width: 1, height: 16, background: C.sand }} />
           {/* Section nav */}
-          {(["requests", "episodes", "messages", "emails", "users"] as const).map(s => (
+          {(["requests", "episodes", "newsletter", "messages", "emails", "users"] as const).map(s => (
             <button key={s} onClick={() => { setSection(s); setSelected(null); if (s === "messages") loadMessages(); }}
               style={{ background: "none", border: "none", cursor: "pointer", padding: "4px 0", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", color: section === s ? C.dark : C.muted, borderBottom: `2px solid ${section === s ? C.gold : "transparent"}`, transition: "all 0.15s", display: "flex", alignItems: "center", gap: 6 }}>
-              {s === "requests" ? "Registrace" : s === "episodes" ? "Epizody" : s === "users" ? "Uživatelé" : s === "messages" ? <>Zprávy z webu{messages.filter(m => !m.read).length > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{messages.filter(m => !m.read).length}</span>}</> : "Nastavení e-mailů"}
+              {s === "requests" ? "Registrace" : s === "episodes" ? "Epizody" : s === "newsletter" ? "Newsletter" : s === "users" ? "Uživatelé" : s === "messages" ? <>Zprávy z webu{messages.filter(m => !m.read).length > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{messages.filter(m => !m.read).length}</span>}</> : "Nastavení e-mailů"}
             </button>
           ))}
         </div>
         <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif" }}>
-          {section === "requests" ? `${requests.length} žádostí celkem` : section === "episodes" ? "Videa a podcast" : section === "users" ? `${users.length} účtů celkem` : section === "messages" ? `${messages.length} zpráv celkem` : "SMTP & šablony"}
+          {section === "requests" ? `${requests.length} žádostí celkem` : section === "episodes" ? "Videa a podcast" : section === "newsletter" ? "Hromadný e-mail" : section === "users" ? `${users.length} účtů celkem` : section === "messages" ? `${messages.length} zpráv celkem` : "SMTP & šablony"}
         </div>
       </nav>
 
@@ -943,6 +943,8 @@ export default function AdminPage() {
       {section === "emails" && jwt && <EmailSettingsPanel jwt={jwt} />}
 
       {section === "episodes" && jwt && <EpisodesPanel jwt={jwt} />}
+
+      {section === "newsletter" && jwt && <NewsletterPanel jwt={jwt} />}
 
       {/* Users section — účty založené na webu */}
       {section === "users" && (
@@ -1660,6 +1662,119 @@ function EpisodesPanel({ jwt }: { jwt: string }) {
           );
         })
       )}
+    </div>
+  );
+}
+
+
+function NewsletterPanel({ jwt }: { jwt: string }) {
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [count, setCount] = useState<number | null>(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [busy, setBusy] = useState<"" | "test" | "send">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/newsletter", { headers: { Authorization: `Bearer ${jwt}` } })
+      .then(r => r.json())
+      .then(d => setCount(typeof d.count === "number" ? d.count : null))
+      .catch(() => setCount(null));
+  }, [jwt]);
+
+  const post = async (payload: Record<string, unknown>) => {
+    const res = await fetch("/api/admin/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  };
+
+  const handleTest = async () => {
+    if (!testEmail.trim()) { setMsg({ ok: false, text: "Zadejte adresu pro zkušební odeslání." }); return; }
+    setBusy("test"); setMsg(null);
+    const d = await post({ subject, body, testEmail: testEmail.trim() });
+    setBusy("");
+    setMsg(d.ok
+      ? { ok: true, text: `Zkušební e-mail odeslán na ${testEmail.trim()}. Nikomu dalšímu nic nešlo.` }
+      : { ok: false, text: d.error ?? "Nepodařilo se odeslat." });
+  };
+
+  const handleSend = async () => {
+    if (!subject.trim() || !body.trim()) { setMsg({ ok: false, text: "Vyplňte předmět i text." }); return; }
+    const n = count ?? 0;
+    if (!confirm(`Opravdu rozeslat newsletter na ${n} ${n === 1 ? "adresu" : n < 5 ? "adresy" : "adres"}?\n\nPředmět: ${subject}\n\nOdeslané e-maily už nejde vzít zpět.`)) return;
+
+    setBusy("send"); setMsg(null);
+    const d = await post({ subject, body });
+    setBusy("");
+    if (!d.ok) { setMsg({ ok: false, text: d.error ?? "Rozeslání se nezdařilo." }); return; }
+
+    const failed = (d.failed ?? []) as { email: string; error: string }[];
+    setMsg(failed.length
+      ? { ok: false, text: `Odesláno ${d.sent}, neodesláno ${failed.length}: ${failed.map(f => f.email).join(", ")}` }
+      : { ok: true, text: `Newsletter odeslán na ${d.sent} adres.` });
+  };
+
+  const lbl: React.CSSProperties = { fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", letterSpacing: "0.1em", display: "block", marginBottom: 6 };
+  const inp: React.CSSProperties = { width: "100%", padding: "10px 13px", borderRadius: 10, border: `1px solid ${C.sand}`, background: C.cream, fontSize: 14, fontFamily: "Georgia, serif", color: C.text, outline: "none", boxSizing: "border-box" };
+
+  return (
+    <div style={{ maxWidth: 800, margin: "0 auto", padding: "32px 24px" }}>
+      <div style={{ marginBottom: 24 }}>
+        <h2 style={{ fontSize: 22, fontWeight: "normal", margin: "0 0 6px", color: C.dark }}>Newsletter</h2>
+        <p style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", margin: 0, lineHeight: 1.7 }}>
+          Rozešle e-mail všem registrovaným účtům. Každému chodí zvlášť, takže příjemci nevidí adresy ostatních.
+        </p>
+      </div>
+
+      <div style={{ background: C.white, borderRadius: 16, padding: 24, border: `1px solid ${C.sand}` }}>
+        <div style={{ marginBottom: 16 }}>
+          <label style={lbl}>PŘEDMĚT</label>
+          <input value={subject} onChange={e => setSubject(e.target.value)} placeholder="Novinky od Ivety Clarke" style={inp} />
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label style={lbl}>TEXT E-MAILU</label>
+          <textarea value={body} onChange={e => setBody(e.target.value)} rows={14}
+            placeholder={"Dobrý den, {customerName},\n\n…"}
+            style={{ ...inp, resize: "vertical", fontFamily: "monospace", fontSize: 12, lineHeight: 1.7 }} />
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", marginTop: 5 }}>
+            Můžete použít <code>{"{customerName}"}</code> — doplní se jméno příjemce. Odřádkování se zachová.
+            Hlavička, barvy i patička se berou z Nastavení e-mailů.
+          </div>
+        </div>
+
+        {/* Zkušební odeslání – ať si text zkontrolujete, než půjde ven */}
+        <div style={{ padding: "14px 16px", background: C.warm, borderRadius: 10, border: `1px solid ${C.sand}`, marginBottom: 18 }}>
+          <label style={lbl}>NEJDŘÍV ZKUŠEBNĚ NA JEDNU ADRESU</label>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <input value={testEmail} onChange={e => setTestEmail(e.target.value)} type="email"
+              placeholder="vas@email.cz" style={{ ...inp, flex: 1, minWidth: 200 }} />
+            <button onClick={handleTest} disabled={busy !== ""}
+              style={{ padding: "10px 20px", borderRadius: 22, background: "transparent", border: `1px solid ${C.gold}`, color: C.gold, fontSize: 12, fontFamily: "Trebuchet MS, sans-serif", fontWeight: "bold", cursor: busy ? "default" : "pointer", whiteSpace: "nowrap" }}>
+              {busy === "test" ? "Odesílám…" : "Poslat zkušebně"}
+            </button>
+          </div>
+        </div>
+
+        {msg && (
+          <div style={{ marginBottom: 16, padding: "10px 14px", borderRadius: 9, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", lineHeight: 1.6, background: msg.ok ? "rgba(76,175,124,0.08)" : "rgba(200,80,80,0.08)", color: msg.ok ? C.green : C.red, border: `1px solid ${msg.ok ? "rgba(76,175,124,0.3)" : "rgba(200,80,80,0.3)"}` }}>
+            {msg.text}
+          </div>
+        )}
+
+        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <button onClick={handleSend} disabled={busy !== ""}
+            style={{ padding: "13px 28px", borderRadius: 26, background: C.gold, border: "none", color: C.darker, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", fontWeight: "bold", letterSpacing: "0.06em", cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
+            {busy === "send" ? "Rozesílám…" : "Odeslat všem"}
+          </button>
+          <span style={{ fontSize: 12, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>
+            {count === null ? "Zjišťuji počet příjemců…" : `Příjemců: ${count}`}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

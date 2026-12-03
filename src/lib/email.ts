@@ -302,6 +302,71 @@ export async function sendRegistrationEmail(customerName: string, customerEmail:
   await transporter.sendMail({ from, to: customerEmail, subject, text, html });
 }
 
+// ── Newsletter ───────────────────────────────────────────────────────────────
+
+export type NewsletterRecipient = { email: string; name?: string | null };
+
+/**
+ * Rozešle newsletter registrovaným uživatelům. Posílá se **každému zvlášť**,
+ * aby příjemci neviděli adresy ostatních.
+ *
+ * V textu lze použít {customerName}; u příjemce bez jména se nahradí
+ * neutrálním oslovením.
+ */
+export async function sendNewsletter(opts: {
+  subject: string;
+  body: string;
+  recipients: NewsletterRecipient[];
+}): Promise<{ sent: number; failed: { email: string; error: string }[] }> {
+  const { subject, body, recipients } = opts;
+
+  const db = createServerClient();
+  const { data, error } = await db.from("email_settings").select("*").eq("id", "default").single();
+
+  if (error) throw new Error(`email_settings read failed: ${error.message}`);
+  if (!data?.smtp_host || !data?.smtp_user || !data?.smtp_pass) {
+    throw new Error("SMTP není nakonfigurováno v email_settings.");
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: data.smtp_host,
+    port: Number(data.smtp_port) || 587,
+    secure: !!data.smtp_secure,
+    auth: { user: data.smtp_user, pass: data.smtp_pass },
+  });
+  const from = `"${data.from_name || "Iveta Clarke"}" <${data.from_email || data.smtp_user}>`;
+
+  let sent = 0;
+  const failed: { email: string; error: string }[] = [];
+
+  // Sériově – u malého seznamu to stačí a nehrozí, že SMTP server odmítne nával.
+  for (const r of recipients) {
+    const name = (r.name || "").trim() || "přátelé";
+    try {
+      await transporter.sendMail({
+        from,
+        to: r.email,
+        subject: subject.replace(/\{customerName\}/g, name),
+        text: body.replace(/\{customerName\}/g, name),
+        html: buildRegistrationHtml({
+          customerName: name,
+          bodyTemplate: body,
+          color: data.primary_color || "#C9A84C",
+          logoUrl: data.logo_url || undefined,
+          headerText: data.header_text || undefined,
+          footerText: data.footer_text || undefined,
+          bgTint: !!data.bg_tint,
+        }),
+      });
+      sent++;
+    } catch (e) {
+      failed.push({ email: r.email, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  return { sent, failed };
+}
+
 // ── Notifikace adminům ───────────────────────────────────────────────────────
 
 /** Komu chodí upozornění na novou registraci. */
