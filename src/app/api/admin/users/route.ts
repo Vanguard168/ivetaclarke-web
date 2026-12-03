@@ -50,11 +50,56 @@ export async function GET(req: NextRequest) {
   const { data: reqs } = await db.from("screening_requests").select("user_id");
   const withRequest = new Set((reqs ?? []).map(r => r.user_id).filter(Boolean));
 
-  const users = (profiles ?? []).map(p => ({
-    ...p,
-    email: emails[p.id] ?? null,
-    has_request: withRequest.has(p.id),
+  // Odběratelé newsletteru. Kdo nemá účet, jinde v administraci vidět není,
+  // takže se sem přidá jako samostatný řádek označený štítkem.
+  const subs: Record<string, { unsubscribed: boolean; created_at: string; name: string | null; source: string | null }> = {};
+  const { data: subRows, error: subErr } = await db
+    .from("newsletter_subscribers")
+    .select("email, name, source, unsubscribed_at, subscribed_at, created_at");
+
+  if (subErr) {
+    console.warn("newsletter_subscribers nedostupní:", subErr.message);
+  } else {
+    for (const r of subRows ?? []) {
+      subs[(r.email as string).toLowerCase()] = {
+        unsubscribed: !!r.unsubscribed_at,
+        created_at: (r.subscribed_at ?? r.created_at) as string,
+        name: (r.name as string) ?? null,
+        source: (r.source as string) ?? null,
+      };
+    }
+  }
+
+  const accounts = (profiles ?? []).map(p => {
+    const email = emails[p.id] ?? null;
+    const sub = email ? subs[email.toLowerCase()] : undefined;
+    if (email) delete subs[email.toLowerCase()];
+    return {
+      ...p,
+      email,
+      has_request: withRequest.has(p.id),
+      is_account: true,
+      newsletter: !!sub && !sub.unsubscribed,
+      newsletter_unsubscribed: !!sub?.unsubscribed,
+    };
+  });
+
+  // Zbyli ti, kteří dali jen e-mail na newsletter a účet nemají.
+  const onlyNewsletter = Object.entries(subs).map(([email, sub]) => ({
+    id: `newsletter:${email}`,
+    first_name: sub.name ?? undefined,
+    last_name: undefined,
+    email,
+    created_at: sub.created_at,
+    has_request: false,
+    is_account: false,
+    newsletter: !sub.unsubscribed,
+    newsletter_unsubscribed: sub.unsubscribed,
   }));
+
+  const users = [...accounts, ...onlyNewsletter].sort(
+    (a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))
+  );
 
   return NextResponse.json({ users });
 }

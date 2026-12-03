@@ -118,6 +118,10 @@ type AppUser = {
   id: string; first_name?: string; last_name?: string; phone?: string;
   street?: string; city?: string; zip?: string; company?: string; ico?: string;
   role?: string; created_at: string; email?: string | null; has_request: boolean;
+  /** false = jen odběratel newsletteru, účet nemá */
+  is_account: boolean;
+  newsletter: boolean;
+  newsletter_unsubscribed?: boolean;
 };
 
 type EmailSettings = {
@@ -928,7 +932,7 @@ export default function AdminPage() {
     section === "requests" ? `${requests.length} žádostí celkem`
     : section === "episodes" ? "Videa a podcast"
     : section === "newsletter" ? "Hromadný e-mail"
-    : section === "users" ? `${users.length} účtů celkem`
+    : section === "users" ? `${users.length} lidí celkem`
     : section === "messages" ? `${messages.length} zpráv celkem`
     : "SMTP & šablony";
 
@@ -1039,7 +1043,7 @@ export default function AdminPage() {
           <div style={{ marginBottom: 24 }}>
             <h2 style={{ fontSize: 22, fontWeight: "normal", margin: "0 0 6px", color: C.dark }}>Registrované účty</h2>
             <p style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", margin: 0 }}>
-              Všechny účty založené na webu — s vyplněným dotazníkem i bez něj. Kliknutím otevřete kartu zákazníka; komu zatím chybí, tomu se založí.
+              Všichni, které na webu evidujeme — účty i lidé, kteří nechali jen e-mail na newsletter. U účtů otevřete kliknutím kartu zákazníka; komu zatím chybí, tomu se založí.
             </p>
           </div>
 
@@ -1053,7 +1057,9 @@ export default function AdminPage() {
                 const name = [u.first_name, u.last_name].filter(Boolean).join(" ") || "(bez jména)";
                 const addr = [u.street, [u.zip, u.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
                 return (
-                  <div key={u.id} onClick={() => void openUserCard(u)} style={{ background: C.white, borderRadius: 12, padding: "14px 16px", border: `1px solid ${C.sand}`, boxShadow: "0 2px 8px rgba(44,44,62,0.04)", cursor: "pointer", opacity: openingUser === u.id ? 0.6 : 1, transition: "opacity 0.15s" }}>
+                  <div key={u.id}
+                    onClick={() => { if (u.is_account) void openUserCard(u); }}
+                    style={{ background: C.white, borderRadius: 12, padding: "14px 16px", border: `1px solid ${C.sand}`, boxShadow: "0 2px 8px rgba(44,44,62,0.04)", cursor: u.is_account ? "pointer" : "default", opacity: openingUser === u.id ? 0.6 : 1, transition: "opacity 0.15s" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 15, color: C.dark, marginBottom: 2 }}>
@@ -1073,16 +1079,31 @@ export default function AdminPage() {
                         )}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
-                        <div style={{ fontSize: 10, fontFamily: "Trebuchet MS, sans-serif", padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap",
-                          background: u.has_request ? "rgba(76,175,124,0.12)" : "rgba(201,168,76,0.14)",
-                          color: u.has_request ? C.green : C.gold, fontWeight: "bold" }}>
-                          {u.has_request ? "Vyplnil dotazník" : "Bez dotazníku"}
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                          {u.is_account && (
+                            <div style={{ fontSize: 10, fontFamily: "Trebuchet MS, sans-serif", padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap",
+                              background: u.has_request ? "rgba(76,175,124,0.12)" : "rgba(201,168,76,0.14)",
+                              color: u.has_request ? C.green : C.gold, fontWeight: "bold" }}>
+                              {u.has_request ? "Vyplnil dotazník" : "Bez dotazníku"}
+                            </div>
+                          )}
+                          {u.newsletter && (
+                            <div style={{ fontSize: 10, fontFamily: "Trebuchet MS, sans-serif", padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap", background: "rgba(44,44,62,0.08)", color: C.dark, fontWeight: "bold" }}>
+                              newsletter
+                            </div>
+                          )}
+                          {u.newsletter_unsubscribed && (
+                            <div style={{ fontSize: 10, fontFamily: "Trebuchet MS, sans-serif", padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap", background: "rgba(200,80,80,0.08)", color: C.red }}>
+                              odhlášen
+                            </div>
+                          )}
                         </div>
                         <div style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>
                           {formatNoteDate(u.created_at)}
                         </div>
-                        <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif", whiteSpace: "nowrap" }}>
-                          {openingUser === u.id ? "Otevírám…" : "Otevřít kartu →"}
+                        <div style={{ fontSize: 11, color: u.is_account ? C.gold : C.muted, fontFamily: "Trebuchet MS, sans-serif", whiteSpace: "nowrap" }}>
+                          {!u.is_account ? "Jen e-mail, bez účtu"
+                            : openingUser === u.id ? "Otevírám…" : "Otevřít kartu →"}
                         </div>
                       </div>
                     </div>
