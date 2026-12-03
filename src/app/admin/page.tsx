@@ -32,7 +32,7 @@ function formatNoteDate(iso: string) {
     + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
 }
 
-const SECTIONS = ["requests", "newsletter", "messages", "emails", "users", "episodes"] as const;
+const SECTIONS = ["requests", "messages", "newsletter", "users", "episodes", "emails"] as const;
 type AdminSection = typeof SECTIONS[number];
 
 const SECTION_LABELS: Record<AdminSection, string> = {
