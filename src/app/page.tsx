@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, type Profile } from "@/lib/supabase";
 import { zamyslnik2Episodes, isPremierePending, premiereLabel } from "@/lib/podcast";
+import type { Episode } from "@/lib/episodes";
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -2068,9 +2069,41 @@ export default function App() {
   const [contactSending, setContactSending] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [activeEpisode, setActiveEpisode] = useState<string | null>(null);
+
+  // Epizody spravované z administrace. Dokud se nenačtou (nebo tabulka chybí),
+  // platí záložní seznamy z kódu, takže sekce nikdy nezůstanou prázdné.
+  const [dbEpisodes, setDbEpisodes] = useState<Episode[] | null>(null);
+  useEffect(() => {
+    fetch("/api/episodes")
+      .then(r => r.json())
+      .then(d => { if (Array.isArray(d.episodes) && d.episodes.length) setDbEpisodes(d.episodes); })
+      .catch(() => { /* web běží dál na záložních seznamech */ });
+  }, []);
+
+  const bySection = (section: string) => (dbEpisodes ?? []).filter(e => e.section === section);
+
+  const videos = dbEpisodes && bySection("videa").length
+    ? bySection("videa").map(e => ({ id: e.media_id, title: e.title }))
+    : youtubeVideos;
+  // Čas zadaný v administraci je čas premiéry – řídí tedy i zamčení přehrávače.
+  const zam2 = dbEpisodes && bySection("zamyslnik2").length
+    ? bySection("zamyslnik2").map(e => ({
+        id: e.media_id,
+        title: e.title,
+        publishedAt: (e.published_at ?? "").slice(0, 10),
+        premiereAt: e.published_at ?? undefined,
+      }))
+    : zamyslnik2Episodes;
+  const zamEpisodes = dbEpisodes && bySection("zamyslnik").length
+    ? bySection("zamyslnik").map(e => ({ id: e.media_id, title: e.title, type: "Zámyslník" }))
+    : episodes.filter(e => e.type === "Zámyslník");
+  const guestEpisodes = dbEpisodes && bySection("hosty").length
+    ? bySection("hosty").map(e => ({ id: e.media_id, title: e.title, type: "Epizoda s hosty" }))
+    : episodes.filter(e => e.type === "Epizoda s hosty");
   // Zámyslník 2.0 – vybraný díl (výchozí = nejnovější, tj. první v poli)
-  const [zam2Id, setZam2Id] = useState(zamyslnik2Episodes[0].id);
-  const activeZam2 = zamyslnik2Episodes.find(e => e.id === zam2Id) ?? zamyslnik2Episodes[0];
+  const [zam2Id, setZam2Id] = useState<string | null>(null);
+  // Výchozí je nejnovější díl; po načtení z administrace se seznam může změnit.
+  const activeZam2 = zam2.find(e => e.id === zam2Id) ?? zam2[0];
   // Aktuální čas pro odpočet premiéry – null před mountem (server/hydratace), pak se obnovuje každých 15 s,
   // takže se video samo odemkne v čase premiéry bez nového nasazení.
   const [zam2NowMs, setZam2NowMs] = useState<number | null>(null);
@@ -3072,7 +3105,7 @@ export default function App() {
 
           {/* YouTube videa */}
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 24, marginBottom: 64 }}>
-            {youtubeVideos.map((v, i) => (
+            {videos.map((v, i) => (
               <Reveal key={v.id} delay={i * 0.08}>
                 <div style={{ borderRadius: 14, overflow: "hidden", background: C.dark, boxShadow: "0 4px 24px rgba(44,44,62,0.12)" }}>
                   <div style={{ position: "relative", paddingBottom: "56.25%", height: 0 }}>
@@ -3131,7 +3164,7 @@ export default function App() {
                 <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {episodes.filter(e => e.type === "Zámyslník").map((ep, i) => (
+                {zamEpisodes.map((ep, i) => (
                   <div key={ep.id}>
                     <button
                       onClick={() => setActiveEpisode(activeEpisode === ep.id ? null : ep.id)}
@@ -3174,7 +3207,7 @@ export default function App() {
                 <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {episodes.filter(e => e.type === "Epizoda s hosty").map((ep) => (
+                {guestEpisodes.map((ep) => (
                   <div key={ep.id}>
                     <button
                       onClick={() => setActiveEpisode(activeEpisode === ep.id ? null : ep.id)}
@@ -3262,7 +3295,7 @@ export default function App() {
 
               {/* Seznam dílů */}
               <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 16 }}>
-                {zamyslnik2Episodes.map((ep, i) => {
+                {zam2.map((ep, i) => {
                   const active = activeZam2.id === ep.id;
                   return (
                     <button key={ep.id} onClick={() => setZam2Id(ep.id)}
@@ -3284,7 +3317,7 @@ export default function App() {
                         </span>
                       )}
                       <span style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", fontFamily: "Trebuchet MS" }}>
-                        EP {zamyslnik2Episodes.length - i}
+                        EP {zam2.length - i}
                       </span>
                     </button>
                   );

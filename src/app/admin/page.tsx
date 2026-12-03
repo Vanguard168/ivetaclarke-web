@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { exVat } from "@/lib/pricing";
+import { EPISODE_SECTIONS, sectionLabel, sectionMedia } from "@/lib/episodes";
 
 const C = {
   cream: "#FAF8F4", warm: "#F0EBE3", sand: "#E8DDD0",
@@ -22,6 +23,13 @@ const PRODUCTS = [
   { id: "ws-base",     label: "Masterclass – Základní program",               price: 2399900 },
   { id: "ws-b2",       label: "Masterclass – Základní program se supervizí",  price: 2799900 },
 ];
+
+function formatNoteDate(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("cs-CZ", { day: "2-digit", month: "2-digit", year: "numeric" })
+    + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
+}
 
 const FAKTURA_URL = "https://faktura-app-iota.vercel.app";
 
@@ -648,13 +656,7 @@ export default function AdminPage() {
     if (!raw) return [];
     try { return JSON.parse(raw); } catch { return raw ? [{ text: raw, created_at: "" }] : []; }
   };
-  const formatNoteDate = (iso: string) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    return d.toLocaleDateString("cs-CZ", { day: "2-digit", month: "2-digit", year: "numeric" })
-      + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
-  };
-  const [section, setSection] = useState<"requests" | "users" | "emails" | "messages">("requests");
+  const [section, setSection] = useState<"requests" | "episodes" | "users" | "emails" | "messages">("requests");
   const [users, setUsers] = useState<AppUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [messages, setMessages] = useState<{ id: string; name: string; email: string; message: string; created_at: string; read: boolean }[]>([]);
@@ -925,20 +927,22 @@ export default function AdminPage() {
           <a href="/" style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", textDecoration: "none" }}>← Web</a>
           <div style={{ width: 1, height: 16, background: C.sand }} />
           {/* Section nav */}
-          {(["requests", "messages", "emails", "users"] as const).map(s => (
+          {(["requests", "episodes", "messages", "emails", "users"] as const).map(s => (
             <button key={s} onClick={() => { setSection(s); setSelected(null); if (s === "messages") loadMessages(); }}
               style={{ background: "none", border: "none", cursor: "pointer", padding: "4px 0", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", color: section === s ? C.dark : C.muted, borderBottom: `2px solid ${section === s ? C.gold : "transparent"}`, transition: "all 0.15s", display: "flex", alignItems: "center", gap: 6 }}>
-              {s === "requests" ? "Registrace" : s === "users" ? "Uživatelé" : s === "messages" ? <>Zprávy z webu{messages.filter(m => !m.read).length > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{messages.filter(m => !m.read).length}</span>}</> : "Nastavení e-mailů"}
+              {s === "requests" ? "Registrace" : s === "episodes" ? "Epizody" : s === "users" ? "Uživatelé" : s === "messages" ? <>Zprávy z webu{messages.filter(m => !m.read).length > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{messages.filter(m => !m.read).length}</span>}</> : "Nastavení e-mailů"}
             </button>
           ))}
         </div>
         <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif" }}>
-          {section === "requests" ? `${requests.length} žádostí celkem` : section === "users" ? `${users.length} účtů celkem` : section === "messages" ? `${messages.length} zpráv celkem` : "SMTP & šablony"}
+          {section === "requests" ? `${requests.length} žádostí celkem` : section === "episodes" ? "Videa a podcast" : section === "users" ? `${users.length} účtů celkem` : section === "messages" ? `${messages.length} zpráv celkem` : "SMTP & šablony"}
         </div>
       </nav>
 
       {/* Email settings section */}
       {section === "emails" && jwt && <EmailSettingsPanel jwt={jwt} />}
+
+      {section === "episodes" && jwt && <EpisodesPanel jwt={jwt} />}
 
       {/* Users section — účty založené na webu */}
       {section === "users" && (
@@ -1470,6 +1474,187 @@ export default function AdminPage() {
             </div>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+
+type AdminEpisode = {
+  id: string; section: string; media_id: string; title: string;
+  published_at: string | null; sort_order: number;
+};
+
+function EpisodesPanel({ jwt }: { jwt: string }) {
+  const [list, setList] = useState<AdminEpisode[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [warning, setWarning] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [form, setForm] = useState({
+    section: EPISODE_SECTIONS[1].id as string,
+    url: "",
+    title: "",
+    publishedAt: "",
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await fetch("/api/admin/episodes", { headers: { Authorization: `Bearer ${jwt}` } });
+    const d = await res.json();
+    setList(d.episodes ?? []);
+    setWarning(d.warning ?? "");
+    setLoading(false);
+  }, [jwt]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const call = async (method: string, body: unknown) => {
+    const res = await fetch("/api/admin/episodes", {
+      method,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
+      body: JSON.stringify(body),
+    });
+    return res.json();
+  };
+
+  const handleAdd = async () => {
+    setSaving(true); setMsg(null);
+    const d = await call("POST", form);
+    setSaving(false);
+    if (d.ok) {
+      setMsg({ ok: true, text: "Epizoda přidaná. Na webu je hned vidět." });
+      setForm(f => ({ ...f, url: "", title: "", publishedAt: "" }));
+      await load();
+    } else {
+      setMsg({ ok: false, text: d.error ?? "Nepodařilo se uložit." });
+    }
+  };
+
+  const handleDelete = async (ep: AdminEpisode) => {
+    if (!confirm(`Opravdu odebrat „${ep.title}" ze sekce ${sectionLabel(ep.section)}?`)) return;
+    await call("DELETE", { id: ep.id });
+    await load();
+  };
+
+  const lbl: React.CSSProperties = { fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", letterSpacing: "0.1em", display: "block", marginBottom: 6 };
+  const inp: React.CSSProperties = { width: "100%", padding: "10px 13px", borderRadius: 10, border: `1px solid ${C.sand}`, background: C.cream, fontSize: 14, fontFamily: "Georgia, serif", color: C.text, outline: "none", boxSizing: "border-box" };
+
+  const media = sectionMedia(form.section);
+
+  return (
+    <div style={{ maxWidth: 900, margin: "0 auto", padding: "32px 24px" }}>
+      <div style={{ marginBottom: 24 }}>
+        <h2 style={{ fontSize: 22, fontWeight: "normal", margin: "0 0 6px", color: C.dark }}>Videa a podcast</h2>
+        <p style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", margin: 0, lineHeight: 1.7 }}>
+          Vložte odkaz, vyberte sekci a nastavte čas premiéry. Epizoda se hned objeví v příslušné sekci na webu
+          a u Zámyslníku 2.0 se na rozcestníku <strong style={{ color: C.text }}>/links</strong> rozsvítí štítek „NOVÝ DÍL" (14 dní od premiéry).
+        </p>
+      </div>
+
+      {warning && (
+        <div style={{ marginBottom: 20, padding: "12px 16px", borderRadius: 10, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", background: "rgba(200,80,80,0.07)", color: C.red, border: "1px solid rgba(200,80,80,0.25)" }}>
+          {warning}
+        </div>
+      )}
+
+      {/* Přidání */}
+      <div style={{ background: C.white, borderRadius: 16, padding: 24, border: `1px solid ${C.sand}`, marginBottom: 24 }}>
+        <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif", letterSpacing: "0.15em", marginBottom: 16 }}>PŘIDAT EPIZODU</div>
+
+        <div style={{ marginBottom: 14 }}>
+          <label style={lbl}>SEKCE</label>
+          <select value={form.section} onChange={e => setForm(f => ({ ...f, section: e.target.value }))} style={{ ...inp, height: 42 }}>
+            {EPISODE_SECTIONS.map(sec => <option key={sec.id} value={sec.id}>{sec.label}</option>)}
+          </select>
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <label style={lbl}>{media === "youtube" ? "ODKAZ NA YOUTUBE" : "ODKAZ NA SPOTIFY"}</label>
+          <input value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
+            placeholder={media === "youtube" ? "https://www.youtube.com/watch?v=…" : "https://open.spotify.com/episode/…"}
+            style={inp} />
+          <div style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", marginTop: 5 }}>
+            Stačí zkopírovat odkaz z prohlížeče, ID si z něj vezmu sám.
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 220px", gap: 14, marginBottom: 18 }}>
+          <div>
+            <label style={lbl}>NÁZEV</label>
+            <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+              placeholder={form.section === "zamyslnik2" ? "Jméno hosta" : "Název epizody"} style={inp} />
+          </div>
+          <div>
+            <label style={lbl}>PREMIÉRA</label>
+            <input type="datetime-local" value={form.publishedAt}
+              onChange={e => setForm(f => ({ ...f, publishedAt: e.target.value }))} style={inp} />
+          </div>
+        </div>
+
+        {msg && (
+          <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 9, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", background: msg.ok ? "rgba(76,175,124,0.08)" : "rgba(200,80,80,0.08)", color: msg.ok ? C.green : C.red, border: `1px solid ${msg.ok ? "rgba(76,175,124,0.3)" : "rgba(200,80,80,0.3)"}` }}>
+            {msg.text}
+          </div>
+        )}
+
+        <button onClick={handleAdd} disabled={saving}
+          style={{ padding: "12px 26px", borderRadius: 24, background: C.gold, border: "none", color: C.darker, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", fontWeight: "bold", cursor: saving ? "default" : "pointer", opacity: saving ? 0.6 : 1 }}>
+          {saving ? "Ukládám…" : "Přidat epizodu"}
+        </button>
+      </div>
+
+      {/* Přehled */}
+      {loading ? (
+        <div style={{ padding: "32px 0", textAlign: "center", color: C.muted, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif" }}>Načítám…</div>
+      ) : (
+        EPISODE_SECTIONS.map(sec => {
+          const items = list.filter(e => e.section === sec.id);
+          return (
+            <div key={sec.id} style={{ marginBottom: 24 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif", letterSpacing: "0.15em" }}>{sec.label.toUpperCase()}</div>
+                <div style={{ flex: 1, height: 1, background: C.sand }} />
+                <div style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>{items.length}</div>
+              </div>
+              {items.length === 0 ? (
+                <div style={{ fontSize: 12, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", padding: "8px 0" }}>
+                  Zatím nic — na webu se zobrazuje původní seznam z kódu.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {items.map((ep, i) => (
+                    <div key={ep.id} style={{ background: C.white, borderRadius: 12, padding: "12px 14px", border: `1px solid ${C.sand}`, display: "flex", alignItems: "center", gap: 12 }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2, flexShrink: 0 }}>
+                        <button onClick={async () => { await call("PATCH", { id: ep.id, move: "up" }); await load(); }}
+                          disabled={i === 0}
+                          style={{ background: "none", border: "none", cursor: i === 0 ? "default" : "pointer", color: i === 0 ? C.sand : C.muted, fontSize: 11, lineHeight: 1, padding: 2 }}>▲</button>
+                        <button onClick={async () => { await call("PATCH", { id: ep.id, move: "down" }); await load(); }}
+                          disabled={i === items.length - 1}
+                          style={{ background: "none", border: "none", cursor: i === items.length - 1 ? "default" : "pointer", color: i === items.length - 1 ? C.sand : C.muted, fontSize: 11, lineHeight: 1, padding: 2 }}>▼</button>
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 14, color: C.dark }}>{ep.title}</div>
+                        <div style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", marginTop: 2 }}>
+                          <a href={sec.media === "youtube" ? `https://www.youtube.com/watch?v=${ep.media_id}` : `https://open.spotify.com/episode/${ep.media_id}`}
+                            target="_blank" rel="noopener noreferrer" style={{ color: C.gold, textDecoration: "none" }}>
+                            {ep.media_id} →
+                          </a>
+                          {ep.published_at && <> · premiéra {formatNoteDate(ep.published_at)}</>}
+                        </div>
+                      </div>
+                      <button onClick={() => void handleDelete(ep)}
+                        style={{ background: "none", border: `1px solid ${C.sand}`, borderRadius: 16, padding: "5px 12px", fontSize: 11, fontFamily: "Trebuchet MS, sans-serif", color: C.red, cursor: "pointer", flexShrink: 0 }}>
+                        Odebrat
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { hasNewZamyslnik2 } from "@/lib/podcast";
+import { hasNewZamyslnik2, isNewEpisode } from "@/lib/podcast";
 
 const links = [
   {
@@ -98,7 +98,17 @@ function LinkCard({ href, label, description, icon, badge }: typeof links[0] & {
 export default function LinksPage() {
   // Vyhodnotí se až po mountu, aby se server a klient nelišily při hydrataci.
   const [newEpisode, setNewEpisode] = useState(false);
-  useEffect(() => { setNewEpisode(hasNewZamyslnik2()); }, []);
+  useEffect(() => {
+    // Rozhoduje čas premiéry nejnovějšího dílu zadaného v administraci;
+    // když se epizody nenačtou, platí záložní seznam z kódu.
+    fetch("/api/episodes")
+      .then(r => r.json())
+      .then(d => {
+        const zam2 = (d.episodes ?? []).filter((e: { section: string }) => e.section === "zamyslnik2");
+        setNewEpisode(zam2.length ? isNewEpisode(zam2[0].published_at) : hasNewZamyslnik2());
+      })
+      .catch(() => setNewEpisode(hasNewZamyslnik2()));
+  }, []);
 
   return (
     <div style={{

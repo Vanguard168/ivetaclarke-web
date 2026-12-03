@@ -43,6 +43,17 @@ export function hasNewZamyslnik2(now: Date = new Date()): boolean {
   return now.getTime() - published < NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000;
 }
 
+/**
+ * Totéž pro epizodu z administrace, kde je jen jeden časový údaj – premiéra.
+ * Samotné datum bereme jako půlnoc UTC, plný časový údaj tak, jak je.
+ */
+export function isNewEpisode(publishedAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!publishedAt) return false;
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(publishedAt) ? `${publishedAt}T00:00:00Z` : publishedAt);
+  if (Number.isNaN(t)) return false;
+  return now.getTime() - t < NEW_EPISODE_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** Čeká díl ještě na premiéru? (nowMs === null = ještě nevíme, kolik je hodin → bráníme se předčasnému přehrání) */
 export function isPremierePending(ep: Zamyslnik2Episode, nowMs: number | null): boolean {
   if (!ep.premiereAt) return false;
