@@ -80,13 +80,23 @@ export function NewsletterPopup() {
           ×
         </button>
 
-        <div style={{ width: 36, height: 3, background: `linear-gradient(to right, ${C.gold}, #E8C96A)`, borderRadius: 2, marginBottom: 18 }} />
+        {/* Stejná fotka jako v patičce newsletteru – předem oříznutý čtverec */}
+        <img
+          src="/iveta-email.jpg"
+          alt="Iveta Clarke"
+          width={76}
+          height={76}
+          style={{
+            display: "block", margin: "0 auto 14px", width: 76, height: 76,
+            borderRadius: "50%", border: `2px solid ${C.gold}`,
+          }}
+        />
 
-        <h3 style={{ fontSize: 21, fontWeight: "normal", color: C.dark, margin: "0 0 8px", fontFamily: "Georgia, serif" }}>
+        <h3 style={{ fontSize: 21, fontWeight: "normal", color: C.dark, margin: "0 0 8px", fontFamily: "Georgia, serif", textAlign: "center" }}>
           Zůstaňme ve spojení
         </h3>
-        <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.75, margin: "0 0 20px", fontFamily: "Georgia, serif" }}>
-          Nové díly Zámyslníku, termíny Masterclass a myšlenky, které stojí za sdílení. Pár zpráv do roka, nic víc.
+        <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.75, margin: "0 0 20px", fontFamily: "Georgia, serif", textAlign: "center" }}>
+          Nové díly, termíny a myšlenky od Ivety. Bez spamu.
         </p>
 
         <NewsletterForm source="popup" onDone={() => { zapamatuj(true); setTimeout(() => setOpen(false), 2200); }} />
