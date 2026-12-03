@@ -1851,7 +1851,7 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
       <div style={{ marginBottom: 24 }}>
         <h2 style={{ fontSize: 22, fontWeight: "normal", margin: "0 0 6px", color: C.dark }}>Newsletter</h2>
         <p style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", margin: 0, lineHeight: 1.7 }}>
-          Rozešle e-mail všem registrovaným účtům. Každému chodí zvlášť, takže příjemci nevidí adresy ostatních.
+          Napíšete zprávu a rozešlete ji svým lidem. Komu přesně, vyberete níže. Každému chodí e-mail zvlášť, takže příjemci nevidí adresy ostatních.
         </p>
       </div>
 
