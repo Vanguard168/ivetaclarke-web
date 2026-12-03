@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { createServerClient } from "./supabase-server";
+import { buildNewsletterFooter } from "./newsletter-footer";
 
 function tintColor(hex: string, amount: number): string {
   const clean = hex.replace("#", "");
@@ -304,6 +305,38 @@ export async function sendRegistrationEmail(customerName: string, customerEmail:
 
 // ── Newsletter ───────────────────────────────────────────────────────────────
 
+/** Celý HTML newsletteru – hlavička a text jako jinde, ale s vlastní patičkou. */
+function buildNewsletterHtml(opts: {
+  customerName: string; bodyTemplate: string; color: string;
+  logoUrl?: string; headerText?: string; bgTint?: boolean;
+}): string {
+  const { customerName, bodyTemplate, color, logoUrl, headerText, bgTint } = opts;
+  const header = headerText || "Iveta Clarke";
+  const bgColor = bgTint ? tintColor(color, 0.92) : "#f5f5f5";
+  const cardBg = bgTint ? tintColor(color, 0.97) : "#ffffff";
+  const borderColor = bgTint ? tintColor(color, 0.80) : "#e5e7eb";
+
+  const bodyHtml = bodyTemplate.replace(/\{customerName\}/g, customerName).replace(/\n/g, "<br>");
+  const logoSection = logoUrl
+    ? `<img src="${logoUrl}" alt="${header}" style="max-height:48px;max-width:240px;object-fit:contain;">`
+    : `<span style="color:#fff;font-size:20px;font-weight:700;">${header}</span>`;
+
+  return `<!DOCTYPE html>
+<html lang="cs">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="font-family:Arial,sans-serif;background:${bgColor};margin:0;padding:20px;">
+  <div style="max-width:560px;margin:0 auto;background:${cardBg};border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+    <div style="background:${color};padding:20px 28px;">${logoSection}</div>
+    <div style="padding:28px;">
+      <div style="margin:0;color:#374151;font-size:13px;line-height:1.8;">${bodyHtml}</div>
+    </div>
+    ${buildNewsletterFooter(color, borderColor)}
+  </div>
+</body>
+</html>`;
+}
+
+
 export type NewsletterRecipient = { email: string; name?: string | null };
 
 /**
@@ -348,13 +381,12 @@ export async function sendNewsletter(opts: {
         to: r.email,
         subject: subject.replace(/\{customerName\}/g, name),
         text: body.replace(/\{customerName\}/g, name),
-        html: buildRegistrationHtml({
+        html: buildNewsletterHtml({
           customerName: name,
           bodyTemplate: body,
           color: data.primary_color || "#C9A84C",
           logoUrl: data.logo_url || undefined,
           headerText: data.header_text || undefined,
-          footerText: data.footer_text || undefined,
           bgTint: !!data.bg_tint,
         }),
       });

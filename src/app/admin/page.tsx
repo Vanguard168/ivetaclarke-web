@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { exVat } from "@/lib/pricing";
 import { EPISODE_SECTIONS, sectionLabel, sectionMedia } from "@/lib/episodes";
+import { buildNewsletterFooter } from "@/lib/newsletter-footer";
 
 const C = {
   cream: "#FAF8F4", warm: "#F0EBE3", sand: "#E8DDD0",
@@ -242,9 +243,11 @@ function EmailPreview({ s, type = "payment", bodyOverride }: {
           <div style="margin:0 0 20px;color:#374151;font-size:13px;line-height:1.8;">${bodyHtml}</div>
           ${paymentBlock}
         </div>
-        <div style="background:${footerBg};border-top:1px solid ${tableBorder};padding:14px 28px;text-align:center;">
+        ${type === "newsletter"
+          ? buildNewsletterFooter(color, tableBorder)
+          : `<div style="background:${footerBg};border-top:1px solid ${tableBorder};padding:14px 28px;text-align:center;">
           <p style="margin:0;color:#9ca3af;font-size:11px;">${footer}</p>
-        </div>
+        </div>`}
       </div>
     </div>`;
 
