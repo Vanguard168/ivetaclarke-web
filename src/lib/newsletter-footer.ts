@@ -19,7 +19,7 @@ export const NEWSLETTER_SOCIALS = [
  * Skládá se z tabulek a inline stylů, protože e-mailoví klienti neumí flexbox
  * ani grid; ikony jsou PNG, protože Gmail ani Outlook nevykreslí SVG.
  */
-export function buildNewsletterFooter(color: string, borderColor: string): string {
+export function buildNewsletterFooter(color: string, borderColor: string, unsubscribeToken?: string): string {
   const icons = NEWSLETTER_SOCIALS.map(sline =>
     `<td style="padding:0 5px;">
        <a href="${sline.url}" target="_blank" style="text-decoration:none;">
@@ -40,5 +40,10 @@ export function buildNewsletterFooter(color: string, borderColor: string): strin
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
           <tr>${icons}</tr>
         </table>
+        ${unsubscribeToken ? `
+        <div style="margin-top:18px;font-family:Arial,sans-serif;font-size:11px;color:#9ca3af;line-height:1.6;">
+          Newsletter vám chodí, protože jste se k odběru přihlásili.<br>
+          <a href="${SITE_URL}/api/newsletter/unsubscribe?token=${unsubscribeToken}" style="color:#9ca3af;text-decoration:underline;">Odhlásit se z odběru</a>
+        </div>` : ""}
       </div>`;
 }

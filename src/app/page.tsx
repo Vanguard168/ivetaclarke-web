@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { supabase, type Profile } from "@/lib/supabase";
 import { zamyslnik2Episodes, isPremierePending, premiereLabel } from "@/lib/podcast";
 import type { Episode } from "@/lib/episodes";
+import { NewsletterPopup } from "@/components/NewsletterPopup";
 
 // ── Design tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -2735,6 +2736,8 @@ export default function App() {
           }}
         />
       )}
+
+      <NewsletterPopup />
 
       {screeningModal?.open && user && (
         <ScreeningModal

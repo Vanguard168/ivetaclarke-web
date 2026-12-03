@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { hasNewZamyslnik2, isNewEpisode } from "@/lib/podcast";
+import { NewsletterForm } from "@/components/NewsletterForm";
 
 const links = [
   {
@@ -168,6 +169,32 @@ export default function LinksPage() {
             badge={l.id === "zamyslnik2" && newEpisode ? "NOVÝ DÍL" : undefined}
           />
         ))}
+
+        {/* Newsletter – natrvalo čtvrtý v pořadí */}
+        <div style={{
+          padding: "18px 24px",
+          borderRadius: 16,
+          border: "1.5px solid rgba(201,168,76,0.25)",
+          background: "rgba(255,255,255,0.03)",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
+            <span style={{ color: "#C9A84C", flexShrink: 0, display: "flex" }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <path d="m22 7-10 6L2 7" />
+              </svg>
+            </span>
+            <span>
+              <span style={{ display: "block", color: "#FFFFFF", fontSize: 17, fontFamily: "Georgia, serif", letterSpacing: "0.01em" }}>
+                Newsletter
+              </span>
+              <span style={{ display: "block", color: "rgba(255,255,255,0.45)", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", marginTop: 2, letterSpacing: "0.03em" }}>
+                Nové díly, termíny a myšlenky od Ivety. Bez spamu.
+              </span>
+            </span>
+          </div>
+          <NewsletterForm source="links" dark />
+        </div>
       </div>
 
       {/* Footer */}

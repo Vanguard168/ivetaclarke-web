@@ -1688,7 +1688,8 @@ function EpisodesPanel({ jwt }: { jwt: string }) {
 function NewsletterPanel({ jwt }: { jwt: string }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const [count, setCount] = useState<number | null>(null);
+  const [counts, setCounts] = useState<{ subscribers: number; accounts: number; all: number } | null>(null);
+  const [audience, setAudience] = useState<"subscribers" | "accounts" | "all">("subscribers");
   const [testEmail, setTestEmail] = useState("");
   const [busy, setBusy] = useState<"" | "test" | "send">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1713,8 +1714,8 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
   useEffect(() => {
     fetch("/api/admin/newsletter", { headers: { Authorization: `Bearer ${jwt}` } })
       .then(r => r.json())
-      .then(d => setCount(typeof d.count === "number" ? d.count : null))
-      .catch(() => setCount(null));
+      .then(d => setCounts(typeof d.subscribers === "number" ? d : null))
+      .catch(() => setCounts(null));
   }, [jwt]);
 
   const post = async (payload: Record<string, unknown>) => {
@@ -1738,11 +1739,11 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
 
   const handleSend = async () => {
     if (!subject.trim() || !body.trim()) { setMsg({ ok: false, text: "Vyplňte předmět i text." }); return; }
-    const n = count ?? 0;
+    const n = counts ? counts[audience] : 0;
     if (!confirm(`Opravdu rozeslat newsletter na ${n} ${n === 1 ? "adresu" : n < 5 ? "adresy" : "adres"}?\n\nPředmět: ${subject}\n\nOdeslané e-maily už nejde vzít zpět.`)) return;
 
     setBusy("send"); setMsg(null);
-    const d = await post({ subject, body });
+    const d = await post({ subject, body, audience });
     setBusy("");
     if (!d.ok) { setMsg({ ok: false, text: d.error ?? "Rozeslání se nezdařilo." }); return; }
 
@@ -1818,13 +1819,46 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
           </div>
         )}
 
+        <div style={{ marginBottom: 16 }}>
+          <label style={lbl}>KOMU POSLAT</label>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {([
+              { id: "subscribers", t: "Odběratelé newsletteru", d: "Lidé, kteří se sami přihlásili. Mají v patičce odhlašovací odkaz." },
+              { id: "accounts", t: "Registrované účty", d: "Všichni, kdo si založili účet — i když se k odběru nepřihlásili." },
+              { id: "all", t: "Obojí dohromady", d: "Sloučí obě skupiny, každá adresa dostane mail jen jednou." },
+            ] as const).map(o => {
+              const active = audience === o.id;
+              const n = counts ? counts[o.id] : null;
+              return (
+                <button key={o.id} type="button" onClick={() => setAudience(o.id)}
+                  style={{
+                    display: "flex", alignItems: "flex-start", gap: 10, textAlign: "left",
+                    padding: "11px 14px", borderRadius: 10, cursor: "pointer",
+                    border: `2px solid ${active ? C.gold : C.sand}`,
+                    background: active ? "rgba(201,168,76,0.06)" : C.cream,
+                  }}>
+                  <span style={{ width: 15, height: 15, borderRadius: "50%", flexShrink: 0, marginTop: 2, border: `2px solid ${active ? C.gold : C.sand}`, background: active ? C.gold : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    {active && <span style={{ width: 5, height: 5, borderRadius: "50%", background: C.white }} />}
+                  </span>
+                  <span style={{ flex: 1 }}>
+                    <span style={{ display: "block", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", fontWeight: "bold", color: active ? C.gold : C.dark }}>
+                      {o.t}{n !== null && ` · ${n}`}
+                    </span>
+                    <span style={{ display: "block", fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", marginTop: 2, lineHeight: 1.5 }}>{o.d}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
           <button onClick={handleSend} disabled={busy !== ""}
             style={{ padding: "13px 28px", borderRadius: 26, background: C.gold, border: "none", color: C.darker, fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", fontWeight: "bold", letterSpacing: "0.06em", cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
             {busy === "send" ? "Rozesílám…" : "Odeslat všem"}
           </button>
           <span style={{ fontSize: 12, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>
-            {count === null ? "Zjišťuji počet příjemců…" : `Příjemců: ${count}`}
+            {counts === null ? "Zjišťuji počet příjemců…" : `Příjemců: ${counts[audience]}`}
           </span>
         </div>
       </div>

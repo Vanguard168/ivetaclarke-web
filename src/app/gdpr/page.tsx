@@ -35,6 +35,11 @@ export default function GdprPage() {
           <LI>Fakturační adresa (ulice, město, PSČ)</LI>
           <LI>Název firmy a IČO (nepovinné, pouze pro B2B fakturaci)</LI>
         </UL>
+        <SubHeading>Údaje poskytnuté při přihlášení k newsletteru:</SubHeading>
+        <UL>
+          <LI>E-mailová adresa</LI>
+          <LI>Datum přihlášení a zdroj přihlášení (web, rozcestník)</LI>
+        </UL>
         <SubHeading>Údaje vznikající při používání webu:</SubHeading>
         <UL>
           <LI>IP adresa a typ prohlížeče (anonymizovaně prostřednictvím Google Analytics)</LI>
@@ -64,7 +69,10 @@ export default function GdprPage() {
           </LI>
           <LI>
             <strong>Souhlas</strong> – zasílání newsletteru nebo marketingových sdělení novým
-            zájemcům (čl. 6 odst. 1 písm. a) GDPR); souhlas je kdykoli odvolatelný
+            zájemcům (čl. 6 odst. 1 písm. a) GDPR). Souhlas udělujete přihlášením k odběru
+            a můžete ho kdykoli odvolat odkazem „Odhlásit se z odběru“ v patičce každého
+            newsletteru, nebo zprávou na iveta@ivetaclarke.com. Odhlášení je okamžité
+            a bezplatné.
           </LI>
         </UL>
       </Section>
@@ -75,6 +83,8 @@ export default function GdprPage() {
           <LI>Účetní doklady: 5 let dle zákona č. 563/1991 Sb., o účetnictví</LI>
           <LI>Daňové doklady: 10 let dle § 35 zákona č. 235/2004 Sb., o DPH</LI>
           <LI>Marketingová komunikace: do odvolání souhlasu, nejdéle 3 roky od posledního kontaktu</LI>
+          <LI>Údaje odběratele newsletteru: do odhlášení z odběru. Po odhlášení uchováváme
+          e-mailovou adresu pouze proto, abychom vám newsletter omylem neposlali znovu.</LI>
         </UL>
       </Section>
 

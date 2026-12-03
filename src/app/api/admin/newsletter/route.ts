@@ -21,8 +21,27 @@ async function verifyAdmin(req: NextRequest) {
   } catch { return null; }
 }
 
-/** Příjemci = registrované účty, které mají e-mail. */
-async function loadRecipients(): Promise<NewsletterRecipient[]> {
+/** Odběratelé, kteří se přihlásili sami a neodhlásili se. */
+async function loadSubscribers(): Promise<NewsletterRecipient[]> {
+  const db = createServerClient();
+  const { data, error } = await db
+    .from("newsletter_subscribers")
+    .select("email, name, token")
+    .is("unsubscribed_at", null);
+
+  if (error) {
+    console.warn("newsletter_subscribers nedostupní:", error.message);
+    return [];
+  }
+  return (data ?? []).map(r => ({
+    email: (r.email as string).toLowerCase(),
+    name: r.name as string | null,
+    unsubscribeToken: r.token as string,
+  }));
+}
+
+/** Registrované účty, které mají e-mail. */
+async function loadAccounts(): Promise<NewsletterRecipient[]> {
   const db = createServerClient();
   const { data: profiles } = await db.from("profiles").select("id, first_name, last_name");
   const names = Object.fromEntries(
@@ -41,28 +60,52 @@ async function loadRecipients(): Promise<NewsletterRecipient[]> {
   return out;
 }
 
-/** Kolik lidí newsletter dostane – admin to vidí dřív, než klikne na odeslat. */
+/**
+ * Sloučí skupiny příjemců a odstraní duplicity podle adresy.
+ * Odběratel má přednost, protože nese token pro odhlášení.
+ */
+async function loadRecipients(audience: string): Promise<NewsletterRecipient[]> {
+  const subs = audience === "accounts" ? [] : await loadSubscribers();
+  const accs = audience === "subscribers" ? [] : await loadAccounts();
+
+  const byEmail = new Map<string, NewsletterRecipient>();
+  for (const r of [...subs, ...accs]) {
+    if (!byEmail.has(r.email)) byEmail.set(r.email, r);
+  }
+  return Array.from(byEmail.values());
+}
+
+/** Počty pro jednotlivé skupiny – admin je vidí dřív, než klikne na odeslat. */
 export async function GET(req: NextRequest) {
   if (!(await verifyAdmin(req))) return NextResponse.json({ error: "Přístup odepřen." }, { status: 403 });
-  const recipients = await loadRecipients();
-  return NextResponse.json({ count: recipients.length, recipients: recipients.map(r => r.email) });
+  const [subs, accs, all] = await Promise.all([
+    loadRecipients("subscribers"),
+    loadRecipients("accounts"),
+    loadRecipients("all"),
+  ]);
+  return NextResponse.json({
+    subscribers: subs.length,
+    accounts: accs.length,
+    all: all.length,
+    count: subs.length,
+  });
 }
 
 export async function POST(req: NextRequest) {
   const admin = await verifyAdmin(req);
   if (!admin) return NextResponse.json({ error: "Přístup odepřen." }, { status: 403 });
 
-  const { subject, body, testEmail } = await req.json();
+  const { subject, body, testEmail, audience = "subscribers" } = await req.json();
   if (!subject?.trim()) return NextResponse.json({ error: "Vyplňte předmět." }, { status: 400 });
   if (!body?.trim()) return NextResponse.json({ error: "Vyplňte text e-mailu." }, { status: 400 });
 
   // Zkušební odeslání jde jen na jednu adresu – nic hromadného se nerozešle.
   const recipients: NewsletterRecipient[] = testEmail
-    ? [{ email: String(testEmail).trim(), name: null }]
-    : await loadRecipients();
+    ? [{ email: String(testEmail).trim(), name: null, unsubscribeToken: "ukazka" }]
+    : await loadRecipients(String(audience));
 
   if (!recipients.length) {
-    return NextResponse.json({ error: "Není komu poslat – žádný účet nemá e-mail." }, { status: 400 });
+    return NextResponse.json({ error: "Není komu poslat – zvolená skupina je prázdná." }, { status: 400 });
   }
 
   try {

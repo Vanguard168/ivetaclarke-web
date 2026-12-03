@@ -308,9 +308,9 @@ export async function sendRegistrationEmail(customerName: string, customerEmail:
 /** Celý HTML newsletteru – hlavička a text jako jinde, ale s vlastní patičkou. */
 function buildNewsletterHtml(opts: {
   customerName: string; bodyTemplate: string; color: string;
-  logoUrl?: string; headerText?: string; bgTint?: boolean;
+  logoUrl?: string; headerText?: string; bgTint?: boolean; unsubscribeToken?: string;
 }): string {
-  const { customerName, bodyTemplate, color, logoUrl, headerText, bgTint } = opts;
+  const { customerName, bodyTemplate, color, logoUrl, headerText, bgTint, unsubscribeToken } = opts;
   const header = headerText || "Iveta Clarke";
   const bgColor = bgTint ? tintColor(color, 0.92) : "#f5f5f5";
   const cardBg = bgTint ? tintColor(color, 0.97) : "#ffffff";
@@ -330,14 +330,19 @@ function buildNewsletterHtml(opts: {
     <div style="padding:28px;">
       <div style="margin:0;color:#374151;font-size:13px;line-height:1.8;">${bodyHtml}</div>
     </div>
-    ${buildNewsletterFooter(color, borderColor)}
+    ${buildNewsletterFooter(color, borderColor, unsubscribeToken)}
   </div>
 </body>
 </html>`;
 }
 
 
-export type NewsletterRecipient = { email: string; name?: string | null };
+export type NewsletterRecipient = {
+  email: string;
+  name?: string | null;
+  /** Token pro odhlašovací odkaz. Odběratelé ho mají, registrované účty ne. */
+  unsubscribeToken?: string | null;
+};
 
 /**
  * Rozešle newsletter registrovaným uživatelům. Posílá se **každému zvlášť**,
@@ -382,6 +387,7 @@ export async function sendNewsletter(opts: {
         subject: subject.replace(/\{customerName\}/g, name),
         text: body.replace(/\{customerName\}/g, name),
         html: buildNewsletterHtml({
+          unsubscribeToken: r.unsubscribeToken ?? undefined,
           customerName: name,
           bodyTemplate: body,
           color: data.primary_color || "#C9A84C",
