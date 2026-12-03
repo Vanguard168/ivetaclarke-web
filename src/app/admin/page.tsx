@@ -32,6 +32,18 @@ function formatNoteDate(iso: string) {
     + " " + d.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
 }
 
+const SECTIONS = ["requests", "newsletter", "messages", "emails", "users", "episodes"] as const;
+type AdminSection = typeof SECTIONS[number];
+
+const SECTION_LABELS: Record<AdminSection, string> = {
+  requests: "Registrace",
+  newsletter: "Newsletter",
+  messages: "Zprávy z webu",
+  emails: "Nastavení e-mailů",
+  users: "Uživatelé",
+  episodes: "Epizody",
+};
+
 const FAKTURA_URL = "https://faktura-app-iota.vercel.app";
 
 const czk = (hal: number) => (hal / 100).toLocaleString("cs-CZ", { maximumFractionDigits: 0 });
@@ -674,7 +686,8 @@ export default function AdminPage() {
     if (!raw) return [];
     try { return JSON.parse(raw); } catch { return raw ? [{ text: raw, created_at: "" }] : []; }
   };
-  const [section, setSection] = useState<"requests" | "episodes" | "newsletter" | "users" | "emails" | "messages">("requests");
+  const [section, setSection] = useState<AdminSection>("requests");
+  const [navOpen, setNavOpen] = useState(false);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [messages, setMessages] = useState<{ id: string; name: string; email: string; message: string; created_at: string; read: boolean }[]>([]);
@@ -910,6 +923,15 @@ export default function AdminPage() {
     await reload();
   };
 
+  const unreadCount = messages.filter(m => !m.read).length;
+  const sectionSummary =
+    section === "requests" ? `${requests.length} žádostí celkem`
+    : section === "episodes" ? "Videa a podcast"
+    : section === "newsletter" ? "Hromadný e-mail"
+    : section === "users" ? `${users.length} účtů celkem`
+    : section === "messages" ? `${messages.length} zpráv celkem`
+    : "SMTP & šablony";
+
   const filtered = filter === "all" ? requests : requests.filter(r => r.status === filter);
 
   const inputStyle: React.CSSProperties = {
@@ -940,22 +962,69 @@ export default function AdminPage() {
   return (
     <div style={{ fontFamily: "Georgia, serif", background: C.cream, minHeight: "100vh", color: C.text }}>
       {/* Nav */}
-      <nav style={{ borderBottom: `1px solid ${C.sand}`, padding: "0 32px", height: 54, display: "flex", alignItems: "center", justifyContent: "space-between", background: C.cream, position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <a href="/" style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", textDecoration: "none" }}>← Web</a>
-          <div style={{ width: 1, height: 16, background: C.sand }} />
-          {/* Section nav */}
-          {(["requests", "episodes", "newsletter", "messages", "emails", "users"] as const).map(s => (
-            <button key={s} onClick={() => { setSection(s); setSelected(null); if (s === "messages") loadMessages(); }}
-              style={{ background: "none", border: "none", cursor: "pointer", padding: "4px 0", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", color: section === s ? C.dark : C.muted, borderBottom: `2px solid ${section === s ? C.gold : "transparent"}`, transition: "all 0.15s", display: "flex", alignItems: "center", gap: 6 }}>
-              {s === "requests" ? "Registrace" : s === "episodes" ? "Epizody" : s === "newsletter" ? "Newsletter" : s === "users" ? "Uživatelé" : s === "messages" ? <>Zprávy z webu{messages.filter(m => !m.read).length > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{messages.filter(m => !m.read).length}</span>}</> : "Nastavení e-mailů"}
+      <nav style={{ borderBottom: `1px solid ${C.sand}`, padding: isMobile ? "0 16px" : "0 32px", height: 54, display: "flex", alignItems: "center", justifyContent: "space-between", background: C.cream, position: "sticky", top: 0, zIndex: 100 }}>
+        {isMobile ? (
+          <>
+            {/* Na mobilu se celá nabídka nevejde – otevírá se přes hamburger */}
+            <button onClick={() => setNavOpen(o => !o)} aria-label="Nabídka" aria-expanded={navOpen}
+              style={{ display: "flex", alignItems: "center", gap: 10, background: "none", border: "none", cursor: "pointer", padding: "6px 0" }}>
+              <span style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {[0, 1, 2].map(i => (
+                  <span key={i} style={{
+                    width: 18, height: 2, borderRadius: 2, background: C.dark,
+                    transition: "transform 0.2s, opacity 0.2s",
+                    transform: navOpen ? (i === 0 ? "rotate(45deg) translate(4px, 4px)" : i === 2 ? "rotate(-45deg) translate(4px, -4px)" : "none") : "none",
+                    opacity: navOpen && i === 1 ? 0 : 1,
+                  }} />
+                ))}
+              </span>
+              <span style={{ fontSize: 14, fontFamily: "Trebuchet MS, sans-serif", color: C.dark }}>{SECTION_LABELS[section]}</span>
+            </button>
+            <a href="/" style={{ fontSize: 12, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", textDecoration: "none" }}>← Web</a>
+          </>
+        ) : (
+          <>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <a href="/" style={{ fontSize: 13, color: C.muted, fontFamily: "Trebuchet MS, sans-serif", textDecoration: "none" }}>← Web</a>
+              <div style={{ width: 1, height: 16, background: C.sand }} />
+              {SECTIONS.map(s => (
+                <button key={s} onClick={() => { setSection(s); setSelected(null); if (s === "messages") loadMessages(); }}
+                  style={{ background: "none", border: "none", cursor: "pointer", padding: "4px 0", fontSize: 13, fontFamily: "Trebuchet MS, sans-serif", color: section === s ? C.dark : C.muted, borderBottom: `2px solid ${section === s ? C.gold : "transparent"}`, transition: "all 0.15s", display: "flex", alignItems: "center", gap: 6 }}>
+                  {s === "messages" ? (
+                    <>Zprávy z webu{unreadCount > 0 && <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{unreadCount}</span>}</>
+                  ) : SECTION_LABELS[s]}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif" }}>{sectionSummary}</div>
+          </>
+        )}
+      </nav>
+
+      {/* Rozbalená nabídka na mobilu */}
+      {isMobile && navOpen && (
+        <div style={{ position: "sticky", top: 54, zIndex: 99, background: C.cream, borderBottom: `1px solid ${C.sand}`, boxShadow: "0 8px 24px rgba(44,44,62,0.08)" }}>
+          {SECTIONS.map(s => (
+            <button key={s}
+              onClick={() => { setSection(s); setSelected(null); setNavOpen(false); if (s === "messages") loadMessages(); }}
+              style={{
+                display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+                padding: "14px 16px", border: "none", cursor: "pointer",
+                borderBottom: `1px solid ${C.sand}`,
+                background: section === s ? C.warm : "transparent",
+                color: section === s ? C.gold : C.text,
+                fontSize: 14, fontFamily: "Trebuchet MS, sans-serif",
+                fontWeight: section === s ? "bold" : "normal",
+              }}>
+              {SECTION_LABELS[s]}
+              {s === "messages" && unreadCount > 0 && (
+                <span style={{ background: C.gold, color: C.darker, borderRadius: 10, padding: "1px 7px", fontSize: 10, fontWeight: "bold" }}>{unreadCount}</span>
+              )}
             </button>
           ))}
+          <div style={{ padding: "10px 16px", fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif" }}>{sectionSummary}</div>
         </div>
-        <div style={{ fontSize: 11, color: C.gold, fontFamily: "Trebuchet MS, sans-serif" }}>
-          {section === "requests" ? `${requests.length} žádostí celkem` : section === "episodes" ? "Videa a podcast" : section === "newsletter" ? "Hromadný e-mail" : section === "users" ? `${users.length} účtů celkem` : section === "messages" ? `${messages.length} zpráv celkem` : "SMTP & šablony"}
-        </div>
-      </nav>
+      )}
 
       {/* Email settings section */}
       {section === "emails" && jwt && <EmailSettingsPanel jwt={jwt} />}
