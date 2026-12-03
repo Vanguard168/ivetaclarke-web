@@ -180,7 +180,19 @@ function tintColor(hex: string, amount: number): string {
 }
 
 // ─── Email Preview ───────────────────────────────────────────────────────────
-function EmailPreview({ s, type = "payment" }: { s: EmailSettings; type?: "registration" | "consultation" | "screening" | "payment" }) {
+const NEWSLETTER_SAMPLE = `Dobrý den, {customerName},
+
+tohle je ukázka, jak bude newsletter vypadat. Skutečný text napíšete
+v sekci Newsletter — tady se jen kontroluje vzhled, barvy a patička.
+
+S pozdravem
+Iveta Clarke`;
+
+function EmailPreview({ s, type = "payment", bodyOverride }: {
+  s: EmailSettings; type?: "registration" | "consultation" | "screening" | "payment" | "newsletter";
+  /** Text, který se zrovna píše (newsletter se do nastavení neukládá). */
+  bodyOverride?: string;
+}) {
   const color = s.primaryColor || "#C9A84C";
   const footer = s.footerText || "Tato zpráva byla vygenerována automaticky.";
   const headerLabel = s.headerText || "Iveta Clarke";
@@ -190,9 +202,11 @@ function EmailPreview({ s, type = "payment" }: { s: EmailSettings; type?: "regis
   const tableBorder = s.bgTint ? tintColor(color, 0.80) : "#e5e7eb";
   const footerBg = s.bgTint ? tintColor(color, 0.90) : "#f9fafb";
 
-  const rawBody = type === "registration" ? s.registrationBody
+  const rawBody = bodyOverride !== undefined ? bodyOverride
+    : type === "registration" ? s.registrationBody
     : type === "consultation" ? s.consultationBody
     : type === "screening" ? s.screeningBody
+    : type === "newsletter" ? NEWSLETTER_SAMPLE
     : s.paymentBody;
 
   const bodyHtml = (rawBody || "")
@@ -206,7 +220,7 @@ function EmailPreview({ s, type = "payment" }: { s: EmailSettings; type?: "regis
     ? `<img src="${s.logoUrl}" alt="${headerLabel}" style="max-height:48px;max-width:240px;object-fit:contain;">`
     : `<span style="color:#fff;font-size:20px;font-weight:700;">${headerLabel}</span>`;
 
-  const paymentBlock = type === "payment" ? `
+  const paymentBlock = type === "newsletter" ? "" : type === "payment" ? `
           <div style="background:${tableBg};border:1px solid ${tableBorder};border-radius:6px;padding:16px;margin-bottom:20px;">
             <table style="width:100%;font-size:13px;color:#374151;border-collapse:collapse;">
               <tr><td style="padding:3px 0;color:#6b7280;">Forma:</td><td style="padding:3px 0;font-weight:600;text-align:right;">Krátkodobá spolupráce</td></tr>
@@ -240,7 +254,7 @@ function EmailPreview({ s, type = "payment" }: { s: EmailSettings; type?: "regis
         <div style={{ display: "flex", gap: 5 }}>
           {["#f87171", "#fbbf24", "#4ade80"].map((c, i) => <div key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: c }} />)}
         </div>
-        <span style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>Náhled e-mailu ({type === "registration" ? "uvítací" : type === "consultation" ? "konzultace" : type === "screening" ? "screening" : "platební odkaz"})</span>
+        <span style={{ fontSize: 11, color: C.muted, fontFamily: "Trebuchet MS, sans-serif" }}>Náhled e-mailu ({type === "registration" ? "uvítací" : type === "consultation" ? "konzultace" : type === "screening" ? "screening" : type === "newsletter" ? "newsletter" : "platební odkaz"})</span>
       </div>
       <iframe srcDoc={html} style={{ width: "100%", border: 0, height: 500 }} title="Email preview" sandbox="allow-same-origin" />
     </div>
@@ -259,7 +273,7 @@ function EmailSettingsPanel({ jwt }: { jwt: string }) {
   const [testStatus, setTestStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [testError, setTestError] = useState("");
   const [activeTab, setActiveTab] = useState<"registration" | "consultation" | "screening" | "payment" | "design" | "preview" | "smtp">("registration");
-  const [previewType, setPreviewType] = useState<"registration" | "consultation" | "screening" | "payment">("registration");
+  const [previewType, setPreviewType] = useState<"registration" | "consultation" | "screening" | "payment" | "newsletter">("registration");
 
   useEffect(() => {
     fetch("/api/admin/email-settings", { headers: { Authorization: `Bearer ${jwt}` } })
@@ -613,6 +627,7 @@ function EmailSettingsPanel({ jwt }: { jwt: string }) {
                 <option value="consultation">Konzultace — Calendly</option>
                 <option value="screening">Screening mail — výcvik</option>
                 <option value="payment">Platební odkaz</option>
+                <option value="newsletter">Newsletter</option>
               </select>
             </div>
             <EmailPreview s={settings} type={previewType} />
@@ -1674,6 +1689,23 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
   const [testEmail, setTestEmail] = useState("");
   const [busy, setBusy] = useState<"" | "test" | "send">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showPreview, setShowPreview] = useState(true);
+  // Vzhled náhledu se řídí stejným nastavením jako odeslaný mail.
+  const [settings, setSettings] = useState<EmailSettings>(EMAIL_DEFAULTS);
+
+  useEffect(() => {
+    fetch("/api/admin/email-settings", { headers: { Authorization: `Bearer ${jwt}` } })
+      .then(r => r.json())
+      .then(d => setSettings(prev => ({
+        ...prev,
+        primaryColor: d.primary_color || prev.primaryColor,
+        logoUrl: d.logo_url || "",
+        headerText: d.header_text || "",
+        footerText: d.footer_text || "",
+        bgTint: d.bg_tint ?? false,
+      })))
+      .catch(() => { /* náhled se ukáže ve výchozích barvách */ });
+  }, [jwt]);
 
   useEffect(() => {
     fetch("/api/admin/newsletter", { headers: { Authorization: `Bearer ${jwt}` } })
@@ -1744,6 +1776,24 @@ function NewsletterPanel({ jwt }: { jwt: string }) {
             Můžete použít <code>{"{customerName}"}</code> — doplní se jméno příjemce. Odřádkování se zachová.
             Hlavička, barvy i patička se berou z Nastavení e-mailů.
           </div>
+        </div>
+
+        {/* Náhled – stejný vzhled, v jakém mail skutečně odejde */}
+        <div style={{ marginBottom: 18 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+            <label style={{ ...lbl, marginBottom: 0 }}>NÁHLED</label>
+            <button onClick={() => setShowPreview(v => !v)}
+              style={{ background: "none", border: "none", color: C.gold, fontSize: 12, fontFamily: "Trebuchet MS, sans-serif", cursor: "pointer" }}>
+              {showPreview ? "Skrýt" : "Zobrazit"}
+            </button>
+          </div>
+          {showPreview && (
+            <EmailPreview
+              s={settings}
+              type="newsletter"
+              bodyOverride={body || "(zatím prázdné — napište text výše)"}
+            />
+          )}
         </div>
 
         {/* Zkušební odeslání – ať si text zkontrolujete, než půjde ven */}
